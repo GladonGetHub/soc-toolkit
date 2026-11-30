@@ -99,7 +99,7 @@ The free VirusTotal key allows 4 lookups a minute, so batches bigger than 4 wait
 
 ## 6. `tests/`: proving it works
 
-`pytest` runs 90 checks (25 for Module 1, 38 for Module 2, 27 for Module 3): refanging, type detection, internal ranges, de-duplication, verdict thresholds, how we read each source's response, and which sources switch on in private and public mode (including that visitor keys are ignored on a private machine). The source tests use fake responses in the same format as the real APIs, so they run without keys or internet.
+`pytest` runs 96 checks (25 for Module 1, 38 for Module 2, 27 for Module 3, 6 for Module 4): refanging, type detection, internal ranges, de-duplication, verdict thresholds, how we read each source's response, and which sources switch on in private and public mode (including that visitor keys are ignored on a private machine). The source tests use fake responses in the same format as the real APIs, so they run without keys or internet.
 
 ## Questions an interviewer might ask
 
@@ -579,3 +579,46 @@ Either it's new (attackers rotate addresses constantly) or it's targeted rather 
 
 **Why not send every address in the log to VirusTotal?**
 Free quotas are small, internal addresses would leak your network layout, and most addresses in a log are normal users. Checking the ones involved in findings first gives the most value per lookup.
+
+---
+
+# How Module 4 works (part 1: collecting and merging feeds)
+
+## The big picture
+
+Security groups publish free lists of known-bad indicators every day. Each one lives in a different place, uses its own format, and updates on its own schedule. Checking them by hand is like reading five newspapers to find one story. `soc_toolkit/feeds.py` fetches them, reads each format, and merges them into one list.
+
+## The feeds
+
+| Feed | What it lists | Format | Key |
+|---|---|---|---|
+| **Feodo Tracker** | Botnet command-and-control servers | Text: one IP per line, `#` comments | None |
+| **Blocklist.de SSH** | Addresses caught attacking SSH, the same attacks Module 3 finds | Text: one IP per line | None |
+| **OpenPhish** | Live phishing websites | Text: one URL per line | None |
+| **URLhaus** | Websites spreading malware | JSON from the URLhaus API | Free abuse.ch key |
+| **ThreatFox** | Attacker IPs, domains, URLs and file hashes from the last 24 hours | JSON from the ThreatFox API | Free abuse.ch key |
+
+Since mid-2025, abuse.ch asks for a free key on its APIs and exports, so URLhaus and ThreatFox use the same `ABUSECH_API_KEY` as Module 1.
+
+## Reading each format
+
+Each feed has its own small parser that turns its format into the same kind of entry: a value, a type (IP, domain, URL or hash), the feed, the threat and, where known, the malware family and first-seen date. Some details matter:
+- **Comments and junk are skipped.** Text feeds have `#` header lines, and anything that isn't a valid IP or URL is ignored.
+- **ThreatFox lists IPs with a port** (`185.220.101.55:443`), so the port is removed to match the other feeds.
+- **"Unknown malware"** isn't a family name, so it's left out rather than shown as if it were one.
+
+## Merging
+
+Two feeds often list the same thing. Merging keeps **one entry per indicator** and remembers **every feed that listed it**. That matters because independent agreement is stronger evidence: an address that Blocklist.de saw attacking SSH **and** ThreatFox lists as a botnet server is far more certain than either alone. Entries on two or more feeds are sorted to the top.
+
+## Being a good neighbour
+
+The feeds are free, run by small teams. Downloads are **cached for 15 minutes**, so clicking again doesn't download again (abuse.ch asks for no more than one fetch every 5 minutes). The app identifies itself with a User-Agent, and a feed that fails, for example from a timeout or a missing key, is reported without stopping the rest.
+
+## Questions an interviewer might ask
+
+**Why use several feeds instead of one?**
+Each feed sees different attacks from a different vantage point. Combining them covers more, and agreement between independent feeds raises confidence.
+
+**What are the risks of blocking everything on a feed?**
+False positives: shared hosting and cloud addresses get reused, so a blocked IP might later belong to something legitimate. Feeds also age quickly, so entries should expire, and important blocks should be checked before they're applied.

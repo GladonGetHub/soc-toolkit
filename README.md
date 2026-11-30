@@ -15,7 +15,7 @@ A set of small tools that take repetitive work off a SOC analyst, built as one S
 | 1 | IOC Enrichment | Check IPs, domains, URLs and file hashes against 9 threat-intel sources in one go | ✅ Ready |
 | 2 | Phishing Email Analyser | Check an email's sender, links and attachments for phishing | ✅ Ready |
 | 3 | Log Parser | Find brute-force patterns in Windows and Linux logs | ✅ Ready |
-| 4 | Threat Feed Aggregator | Merge free threat feeds into one Splunk lookup | 🔜 Next |
+| 4 | Threat Feed Aggregator | Merge free threat feeds and export them for any SIEM | 🔨 In progress (collect and merge done) |
 | 5 | Alert Triage Assistant | Enrich a SIEM alert and draft the case note | Planned |
 | 6 | Shift Handover | Open incidents and notes for the next shift | Planned |
 | 7 | Mini SOAR | Score an alert and run the response steps | Planned |
@@ -183,6 +183,22 @@ Upload a Linux `auth.log`, or Windows Security events from Event Viewer (XML) or
 
 </details>
 
+## Module 4: Threat Feed Aggregator
+
+Download free threat feeds from several publishers in one click and merge them into one list. Duplicates are removed, and every entry shows each feed that lists it; an indicator on two or more feeds is stronger evidence, so those come first.
+
+| Feed | What it lists | Key |
+|---|---|---|
+| Feodo Tracker (abuse.ch) | Botnet command-and-control servers | None |
+| Blocklist.de SSH | Addresses caught attacking SSH | None |
+| OpenPhish | Live phishing websites | None |
+| URLhaus (abuse.ch) | Websites spreading malware | Free abuse.ch key |
+| ThreatFox (abuse.ch) | Attacker infrastructure and malware from the last 24 hours | Free abuse.ch key |
+
+The merged list can be filtered by type, by feed or by text, and everything is shown defanged. Downloads are cached for 15 minutes so the publishers' servers aren't hammered, and a feed that fails doesn't stop the others.
+
+> In progress: matching your own logs and indicator lists against the feeds, and exports for Splunk, Microsoft Sentinel, QRadar, Elastic, Wazuh, firewalls and STIX 2.1.
+
 ## Getting started
 
 You need Python 3.10 or newer.
@@ -230,7 +246,8 @@ soc-toolkit/
 ├── pages/
 │   ├── 1_IOC_Enrichment.py  module 1 screen
 │   ├── 2_Phishing_Analyser.py  module 2 screen
-│   └── 3_Log_Parser.py      module 3 screen
+│   ├── 3_Log_Parser.py      module 3 screen
+│   └── 4_Threat_Feeds.py    module 4 screen
 ├── soc_toolkit/
 │   ├── ioc.py               detect, refang and defang indicators
 │   ├── sources.py           one class per threat-intel source
@@ -243,11 +260,12 @@ soc-toolkit/
 │   ├── case_note.py         writes the ticket-ready case note
 │   ├── logs.py              reads login logs and detects password attacks
 │   ├── log_intel.py         threat intel and the case note for login logs
+│   ├── feeds.py             downloads, reads and merges free threat feeds
 │   ├── lookup.py            shared lookups: caching, limits and pacing
 │   ├── display.py           shows email text safely (nothing clickable)
 │   └── config.py            loads API keys, picks private or public mode
 ├── samples/                 fictional emails and logs to try modules 2 and 3 with
-├── tests/                   90 unit tests (no API keys needed)
+├── tests/                   96 unit tests (no API keys needed)
 ├── docs/                    how it works, and screenshots
 ├── .streamlit/config.toml   5 MB upload limit
 ├── .env.example             template for your API keys
