@@ -215,6 +215,33 @@ Exports can be limited to certain indicator types, or to entries on two or more 
 
 **Summary:** what's in today's feeds at a glance: a chart of threats, how recently entries were first reported, the most-listed malware families (named by ThreatFox, so labels like `github` or `VSCode` aren't mistaken for malware), and the strongest indicators, those listed by the most feeds. A plain-text summary with suggested actions is ready to paste into a ticket or shift handover.
 
+### Screenshots
+
+**Five feeds, one list.** Feodo Tracker, Blocklist.de, OpenPhish, URLhaus and ThreatFox downloaded live in one click: about 6,900 entries merged into one de-duplicated list.
+
+![Feeds downloaded](docs/screenshots/module4/02_feeds_downloaded.png)
+
+**Today's threat landscape at a glance.** Thousands of addresses attacking SSH, IoT botnets such as Mirai and Mozi, and info-stealers spread through fake-update tricks like ClearFake. The strongest indicators are those several independent feeds agree on.
+
+![What's in today's feeds](docs/screenshots/module4/03_todays_feeds.png)
+
+**Is it on a feed?** Paste any indicators, defanged or not, or check a whole login log. Here one address is listed by two feeds as an SSH attacker and Mirai botnet server, while Google's 8.8.8.8 isn't on any.
+
+![Check your own data](docs/screenshots/module4/05_check_your_data.png)
+
+**Ready for your SIEM.** The same list exported for Microsoft Sentinel as a watchlist, with the steps to load it and a KQL query that flags logons from listed addresses. Ticking "2+ feeds" cuts thousands of entries down to the few that independent sources agree on.
+
+![Export for Sentinel](docs/screenshots/module4/06_export_sentinel.png)
+
+<details>
+<summary>More screenshots: tests, merged list and feed summary</summary>
+
+![Tests passing](docs/screenshots/module4/01_tests_passing.png)
+![Merged list](docs/screenshots/module4/04_merged_list.png)
+![Feed summary](docs/screenshots/module4/07_feed_summary.png)
+
+</details>
+
 ## Getting started
 
 You need Python 3.10 or newer.
