@@ -6,7 +6,8 @@ removed, and browse what's on it.
 
 Part 1: collect and merge.
 Part 2: check your own indicators and login logs against the feeds.
-Coming next: exports for SIEMs (Splunk, Sentinel, QRadar, Elastic and others), and a summary.
+Part 3: exports for SIEMs and firewalls (Splunk, Sentinel, QRadar, Elastic, Wazuh, STIX 2.1),
+each with setup steps and an example query.
 """
 
 import hashlib
@@ -14,9 +15,9 @@ from datetime import datetime
 
 import streamlit as st
 
-from soc_toolkit import feeds, logs
+from soc_toolkit import feed_export, feeds, logs
 from soc_toolkit.config import get_keys, is_public
-from soc_toolkit.ioc import defang, parse_iocs
+from soc_toolkit.ioc import defang, is_private_ip, parse_iocs
 
 st.title("📡 Threat Feed Aggregator")
 st.write(
@@ -177,7 +178,9 @@ if results:
         rows = []
         for m in matches:
             row = {"Result": ICON[m.result],
-                   "Indicator (defanged)": m.value if m.type in ("md5", "sha1", "sha256") else defang(m.value),
+                   # Hashes can't be clicked, and internal addresses stay readable for searching your own tools
+                   "Indicator (defanged)": m.value if m.type in ("md5", "sha1", "sha256") or
+                   (m.type == "ip" and is_private_ip(m.value)) else defang(m.value),
                    "Type": m.type}
             if source == "log":
                 row["In your log"] = m.note
@@ -195,3 +198,47 @@ if results:
                        "activity was hostile, and worth blocking.")
         st.caption("A match only covers the feeds downloaded above, at the time they were downloaded. "
                    "\"Not on a feed\" doesn't mean safe: brand-new attackers aren't listed yet.")
+
+    # ------------------------------------------------ part 3: export
+    st.divider()
+    st.markdown("#### 📤 Export for your SIEM or firewall")
+    st.write("Download the merged list in the format your tool understands, with the steps to load it and an "
+             "example query that flags events involving anything on the list.")
+    formats = feed_export.FORMATS
+    e1, e2 = st.columns([2, 3])
+    fmt = e1.selectbox("Format", list(formats), format_func=lambda k: formats[k]["label"], key="export_format")
+    spec = formats[fmt]
+    TYPE_NAMES = {"ip": "IP addresses", "domain": "Domains", "url": "URLs", "md5": "MD5", "sha1": "SHA1",
+                  "sha256": "SHA256"}
+    if spec["types"]:
+        e2.caption(f"This format takes {' and '.join(TYPE_NAMES[t] for t in sorted(spec['types']))} only.")
+        types = None
+    else:
+        present = [t for t in TYPE_NAMES if s["by_type"].get(t)]
+        picked = e2.multiselect("Types to include", present, default=present, format_func=lambda t: TYPE_NAMES[t],
+                                key=f"export_types_{fmt}")
+        types = set(picked)
+    strong = st.checkbox("Only entries on 2 or more feeds (fewer false positives, smaller file)", key="export_strong")
+    chosen = feed_export.choose(merged, types, 2 if strong else 1)
+    if spec["types"]:
+        chosen = feed_export.choose(chosen, spec["types"])
+    if not chosen:
+        st.warning("Nothing to export with these settings.")
+    else:
+        content = spec["make"](chosen)
+        st.download_button(f"Download {spec['file']} ({len(chosen):,} entries)", content, file_name=spec["file"],
+                           mime=spec["mime"], type="primary")
+        st.caption("The file holds real, working values, not defanged ones, because your SIEM has to match them "
+                   "exactly. Load it into your tool rather than opening links from it.")
+        with st.expander(f"How to use it: {spec['label']}", expanded=True):
+            st.markdown("\n".join(f"{n}. {step}" for n, step in enumerate(spec["steps"], start=1)))
+            if spec["query"]:
+                st.markdown(f"**{spec['query_label']}**")
+                st.code(spec["query"], language=None, wrap_lines=True)
+            else:
+                import json
+                first = [o for o in json.loads(content)["objects"] if o["type"] == "indicator"][:1]
+                st.markdown(f"**{spec['query_label']}**")
+                st.code(json.dumps(first[0], indent=2) if first else "", language="json")
+        with st.expander("Preview the first lines"):
+            st.code("\n".join(content.splitlines()[:12]), language=None)

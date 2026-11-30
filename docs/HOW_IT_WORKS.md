@@ -99,7 +99,7 @@ The free VirusTotal key allows 4 lookups a minute, so batches bigger than 4 wait
 
 ## 6. `tests/`: proving it works
 
-`pytest` runs 100 checks (25 for Module 1, 38 for Module 2, 27 for Module 3, 10 for Module 4): refanging, type detection, internal ranges, de-duplication, verdict thresholds, how we read each source's response, and which sources switch on in private and public mode (including that visitor keys are ignored on a private machine). The source tests use fake responses in the same format as the real APIs, so they run without keys or internet.
+`pytest` runs 107 checks (25 for Module 1, 38 for Module 2, 27 for Module 3, 17 for Module 4): refanging, type detection, internal ranges, de-duplication, verdict thresholds, how we read each source's response, and which sources switch on in private and public mode (including that visitor keys are ignored on a private machine). The source tests use fake responses in the same format as the real APIs, so they run without keys or internet.
 
 ## Questions an interviewer might ask
 
@@ -665,3 +665,47 @@ Usually, for an address attacking you from the internet, yes, especially if more
 
 **An attacker in your logs is on no feed. What does that tell you?**
 Either it's new (attackers rotate addresses constantly), or the attack is aimed at you rather than at everyone. "Not listed" never means safe; your own log is the evidence.
+
+---
+
+# How Module 4 works (part 3: exporting for a SIEM or firewall)
+
+## The big picture
+
+The merged list is the same whatever uses it; only the packaging changes, like posting the same letter in different-sized envelopes. `soc_toolkit/feed_export.py` writes the list in each tool's preferred format, and the page shows the steps to load it and a query that uses it.
+
+## Why the exports aren't defanged
+
+Everywhere else in the toolkit, indicators are defanged so nobody clicks them by accident. Exports are the one exception: a SIEM has to match `185.220.101.55` exactly, and `185[.]220[.]101[.]55` would never match anything. The files are meant to be loaded into a tool, not opened and clicked through.
+
+## The formats
+
+| Tool | What it's called there | Format | How the tool uses it |
+|---|---|---|---|
+| **Splunk** | Lookup table | CSV | `lookup threat_feed indicator AS src_ip` adds the feed details to matching events |
+| **Microsoft Sentinel** | Watchlist | CSV (`indicator` is the SearchKey) | `_GetWatchlist('ThreatFeed')`, joined to `SecurityEvent` on the IP |
+| **IBM QRadar** | Reference set | Text, one IP per line | `REFERENCESETCONTAINS('Threat Feed IPs', sourceip)` in rules and AQL |
+| **Elastic Security** | Threat indicators | NDJSON with ECS `threat.indicator.*` fields | An Indicator match rule maps `source.ip` to `threat.indicator.ip` |
+| **Wazuh** | CDB list | `key:value` lines (keys with `:` quoted) | `<list field="srcip" lookup="address_match_key">` in a rule |
+| **Firewalls** | Blocklist | Text, one IP per line | `ipset` plus an `iptables` DROP rule, or a URL-table alias |
+| **Threat-intel platforms** | STIX 2.1 indicators | JSON bundle | Imported into MISP, OpenCTI or Sentinel's Threat Intelligence |
+
+## STIX 2.1 in one paragraph
+
+STIX is the shared language of threat intelligence. Each indicator is a small JSON object with a **pattern** saying what to match, such as `[ipv4-addr:value = '103.153.68.126']` or `[file:hashes.'SHA-256' = '…']`, plus when it became valid, what kind of threat it is and who said so. The IDs are made from the indicator's value, so the same indicator always gets the same ID and re-importing doesn't create duplicates.
+
+## Choosing what to export
+
+- **Types:** a firewall can't block a file hash, so IP-only formats export IPs only.
+- **Only entries on 2+ feeds:** fewer false positives and a much smaller file, which suits Sentinel watchlists (best kept small) and blocking.
+
+## Questions an interviewer might ask
+
+**How would you get a threat feed into Splunk and use it?**
+Load it as a lookup table, define a lookup, then enrich events with it in a search (`| lookup threat_feed indicator AS src_ip OUTPUT feeds threat`) or schedule that search as an alert.
+
+**What's the difference between a watchlist and threat intelligence in Sentinel?**
+A watchlist is a simple table you join in KQL. Sentinel's threat intelligence store holds STIX indicators with expiry dates and confidence, and analytics rules can match against it automatically.
+
+**What's the risk of blocking a whole feed at the firewall?**
+False positives: shared and cloud addresses get reused. Prefer entries seen by more than one feed, refresh the list regularly so stale entries drop off, and alert before you block where you can.

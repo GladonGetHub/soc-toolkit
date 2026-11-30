@@ -15,7 +15,7 @@ A set of small tools that take repetitive work off a SOC analyst, built as one S
 | 1 | IOC Enrichment | Check IPs, domains, URLs and file hashes against 9 threat-intel sources in one go | ✅ Ready |
 | 2 | Phishing Email Analyser | Check an email's sender, links and attachments for phishing | ✅ Ready |
 | 3 | Log Parser | Find brute-force patterns in Windows and Linux logs | ✅ Ready |
-| 4 | Threat Feed Aggregator | Merge free threat feeds and export them for any SIEM | 🔨 In progress (collect, merge and match done) |
+| 4 | Threat Feed Aggregator | Merge free threat feeds and export them for any SIEM | 🔨 In progress (collect, match and export done) |
 | 5 | Alert Triage Assistant | Enrich a SIEM alert and draft the case note | Planned |
 | 6 | Shift Handover | Open incidents and notes for the next shift | Planned |
 | 7 | Mini SOAR | Score an alert and run the response steps | Planned |
@@ -199,7 +199,21 @@ The merged list can be filtered by type, by feed or by text, and everything is s
 
 **Check your own data:** paste a list of indicators (defanged is fine), upload a login log, or reuse the log already analysed on the Log Parser page, and see which entries are already on a feed. Each match says which feeds list it and why. For a log, it also shows what the address did on your server, for example *"58 failed and 1 successful logins: listed by Blocklist.de SSH and ThreatFox"*. An IP or domain hosting a listed malware URL counts as a match, a URL on a listed website is flagged as "same website", and internal addresses are never matched against public feeds.
 
-> In progress: exports for Splunk, Microsoft Sentinel, QRadar, Elastic, Wazuh, firewalls and STIX 2.1.
+**Export for any SIEM or firewall:** the same merged list, packaged for each tool, with the steps to load it and an example query.
+
+| Tool | Format | Example included |
+|---|---|---|
+| Splunk | CSV lookup | SPL search: logins from addresses on the feed |
+| Microsoft Sentinel | CSV watchlist | KQL: Windows logons (4624/4625) from addresses on the feed |
+| IBM QRadar | Reference set (IPs, one per line) | AQL search using `REFERENCESETCONTAINS` |
+| Elastic Security | NDJSON with `threat.indicator.*` fields | Indicator match rule setup and a KQL query |
+| Wazuh | CDB list | A rule alerting on SSH failures from listed addresses (MITRE T1110) |
+| Firewalls | IP blocklist (one per line) | Linux `ipset` and `iptables` commands |
+| Threat-intel platforms | STIX 2.1 bundle | Imports into MISP, OpenCTI or Sentinel's Threat Intelligence |
+
+Exports can be limited to certain indicator types, or to entries on two or more feeds for fewer false positives. Exported values are real, not defanged, because the SIEM must match them exactly.
+
+> In progress: a summary of the feeds over time.
 
 ## Getting started
 
@@ -263,11 +277,12 @@ soc-toolkit/
 │   ├── logs.py              reads login logs and detects password attacks
 │   ├── log_intel.py         threat intel and the case note for login logs
 │   ├── feeds.py             downloads, merges and matches against free threat feeds
+│   ├── feed_export.py       exports the merged feeds for SIEMs, firewalls and STIX 2.1
 │   ├── lookup.py            shared lookups: caching, limits and pacing
 │   ├── display.py           shows email text safely (nothing clickable)
 │   └── config.py            loads API keys, picks private or public mode
 ├── samples/                 fictional emails and logs to try modules 2 and 3 with
-├── tests/                   100 unit tests (no API keys needed)
+├── tests/                   107 unit tests (no API keys needed)
 ├── docs/                    how it works, and screenshots
 ├── .streamlit/config.toml   5 MB upload limit
 ├── .env.example             template for your API keys
