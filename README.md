@@ -217,6 +217,10 @@ Exports can be limited to certain indicator types, or to entries on two or more 
 
 ### Screenshots
 
+**Tested.** All 112 unit tests pass, including 22 for this module, before the app starts.
+
+![Tests passing](docs/screenshots/module4/01_tests_passing.png)
+
 **Five feeds, one list.** Feodo Tracker, Blocklist.de, OpenPhish, URLhaus and ThreatFox downloaded live in one click: about 6,900 entries merged into one de-duplicated list.
 
 ![Feeds downloaded](docs/screenshots/module4/02_feeds_downloaded.png)
@@ -224,6 +228,10 @@ Exports can be limited to certain indicator types, or to entries on two or more 
 **Today's threat landscape at a glance.** Thousands of addresses attacking SSH, IoT botnets such as Mirai and Mozi, and info-stealers spread through fake-update tricks like ClearFake. The strongest indicators are those several independent feeds agree on.
 
 ![What's in today's feeds](docs/screenshots/module4/03_todays_feeds.png)
+
+**The merged list.** Every entry with its type, the feeds that list it, the threat and malware family, and when it was first seen. Everything is defanged so nothing can be clicked by accident.
+
+![Merged list](docs/screenshots/module4/04_merged_list.png)
 
 **Is it on a feed?** Paste any indicators, defanged or not, or check a whole login log. Here one address is listed by two feeds as an SSH attacker and Mirai botnet server, while Google's 8.8.8.8 isn't on any.
 
@@ -233,14 +241,9 @@ Exports can be limited to certain indicator types, or to entries on two or more 
 
 ![Export for Sentinel](docs/screenshots/module4/06_export_sentinel.png)
 
-<details>
-<summary>More screenshots: tests, merged list and feed summary</summary>
+**Shift handover summary.** Feeds, totals, threats, top malware and the strongest indicators, with suggested actions, in plain text ready to paste into a ticket.
 
-![Tests passing](docs/screenshots/module4/01_tests_passing.png)
-![Merged list](docs/screenshots/module4/04_merged_list.png)
 ![Feed summary](docs/screenshots/module4/07_feed_summary.png)
-
-</details>
 
 ## Getting started
 
