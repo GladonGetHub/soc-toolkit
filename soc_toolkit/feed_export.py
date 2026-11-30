@@ -38,6 +38,7 @@ def _row(ind: Indicator) -> dict:
         "feed_count": len(ind.feeds),
         "threat": "; ".join(ind.threats),
         "malware": "; ".join(ind.malware),
+        "tags": "; ".join(ind.tags),
         "first_seen": ind.first_seen.strftime("%Y-%m-%d %H:%M:%S") if ind.first_seen else "",
     }
 
@@ -103,8 +104,8 @@ def to_elastic(indicators: list[Indicator], now: datetime | None = None) -> str:
         doc = {"@timestamp": stamp,
                "event": {"kind": "enrichment", "category": ["threat"], "type": ["indicator"]},
                "threat": {"indicator": indicator, "feed": {"name": "SOC Toolkit merged feed"}}}
-        if ind.malware:
-            doc["tags"] = ind.malware
+        if ind.malware or ind.tags:
+            doc["tags"] = ind.malware + ind.tags
         lines.append(json.dumps(doc))
     return "\n".join(lines) + ("\n" if lines else "")
 
@@ -187,7 +188,7 @@ FORMATS = {
             "Run the KQL below in Logs. Watchlists are best kept under a few thousand rows; tick "
             "'only entries on 2+ feeds' or pick IP addresses only to keep it small.",
         ],
-        "query_label": "Sentinel KQL: failed Windows logons from addresses on the feed",
+        "query_label": "Sentinel KQL: Windows logons (failed and successful) from addresses on the feed",
         "query": ("let feed = _GetWatchlist('ThreatFeed')\n"
                   "    | project Indicator = tostring(SearchKey), feeds, threat;\n"
                   "SecurityEvent\n"

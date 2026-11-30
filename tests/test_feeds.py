@@ -44,7 +44,7 @@ def test_url_list():
 
 def test_urlhaus_and_threatfox_answers():
     u = parse_urlhaus(URLHAUS)
-    assert u[0].threats == ["Malware download"] and u[0].malware == ["elf", "Mozi"]
+    assert u[0].threats == ["Malware download"] and u[0].tags == ["elf", "Mozi"] and u[0].malware == []
     assert u[0].first_seen.hour == 9
     t = parse_threatfox(THREATFOX)
     assert (t[0].value, t[0].type, t[0].malware) == ("185.220.101.55", "ip", ["Cobalt Strike"])

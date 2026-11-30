@@ -8,6 +8,7 @@ Part 1: collect and merge.
 Part 2: check your own indicators and login logs against the feeds.
 Part 3: exports for SIEMs and firewalls (Splunk, Sentinel, QRadar, Elastic, Wazuh, STIX 2.1),
 each with setup steps and an example query.
+Part 4: a summary of what's in the feeds, and a report for a ticket or shift handover.
 """
 
 import hashlib
@@ -15,7 +16,7 @@ from datetime import datetime
 
 import streamlit as st
 
-from soc_toolkit import feed_export, feeds, logs
+from soc_toolkit import feed_export, feed_report, feeds, logs
 from soc_toolkit.config import get_keys, is_public
 from soc_toolkit.ioc import defang, is_private_ip, parse_iocs
 
@@ -92,6 +93,53 @@ if results:
     st.caption(f"{raw_total:,} entries downloaded; {raw_total - s['total']:,} were duplicates and have been "
                "merged. An indicator listed by more than one feed is stronger evidence, so those come first.")
 
+    # ------------------------------------------------------ part 4: summary
+    st.markdown("#### 📊 What's in today's feeds")
+    left, right = st.columns(2)
+    with left:
+        st.markdown("**Threats**")
+        threats = feed_report.threat_counts(merged)
+        try:
+            import altair as alt
+            import pandas as pd
+
+            chart = alt.Chart(pd.DataFrame(threats, columns=["Threat", "Indicators"])).mark_bar(color="#d62728").encode(
+                x=alt.X("Indicators:Q", title="Indicators"),
+                y=alt.Y("Threat:N", title=None, sort="-x"),
+                tooltip=["Threat:N", alt.Tooltip("Indicators:Q", format=",")],
+            ).properties(height=40 + 32 * len(threats))
+            st.altair_chart(chart)
+        except Exception:
+            st.dataframe([{"Threat": t, "Indicators": n} for t, n in threats], hide_index=True)
+        fresh = feed_report.freshness(merged)
+        st.markdown("**How recent**")
+        st.dataframe([{"First reported": k, "Indicators": v} for k, v in fresh.items() if v], hide_index=True)
+    with right:
+        st.markdown("**Most-listed malware families**")
+        families = feed_report.top_malware(merged)
+        if families:
+            st.dataframe([{"Malware": name, "Indicators": n} for name, n in families], hide_index=True)
+        else:
+            st.caption("No malware families named in these feeds.")
+        st.markdown("**Strongest indicators** (listed by the most feeds)")
+        agreed = feed_report.most_agreed(merged, 8)
+        if agreed:
+            st.dataframe([{
+                "Indicator (defanged)": i.value if i.type in ("md5", "sha1", "sha256") else defang(i.value),
+                "Feeds": len(i.feeds),
+                "Listed by": ", ".join(names[f] for f in i.feeds),
+            } for i in agreed], hide_index=True)
+        else:
+            st.caption("No indicator is on more than one feed right now.")
+
+    report_text = feed_report.build_feed_report(results, merged)
+    with st.expander("📝 Feed summary for a ticket or shift handover"):
+        st.caption("Feeds, totals, threats, top malware and the strongest indicators (defanged), with suggested "
+                   "actions. Copy it with the icon at the top right of the box, or download it.")
+        st.code(report_text, language=None, wrap_lines=True)
+        st.download_button("Download summary (.txt)", report_text, file_name="threat_feed_summary.txt",
+                           mime="text/plain")
+
     # ------------------------------------------------------------- browse
     st.markdown("#### Merged list")
     c1, c2, c3 = st.columns([1, 1, 2])
@@ -117,7 +165,7 @@ if results:
         "Type": i.type,
         "Feeds": ", ".join(names[f] for f in i.feeds),
         "Threat": ", ".join(i.threats),
-        "Malware / tags": ", ".join(i.malware),
+        "Malware / tags": ", ".join(i.malware + i.tags),
         "First seen": f"{i.first_seen:%d %b %Y %H:%M}" if i.first_seen else "",
     } for i in shown[:LIMIT]], hide_index=True)
     st.caption(f"Showing {min(len(shown), LIMIT):,} of {len(shown):,} matching entries"
@@ -186,7 +234,7 @@ if results:
                 row["In your log"] = m.note
             row.update({
                 "Feeds": ", ".join(names[f] for f in sorted({f for h in m.hits for f in h.feeds})),
-                "Malware / tags": ", ".join(sorted({x for h in m.hits for x in h.malware}))[:80],
+                "Malware / tags": ", ".join(sorted({x for h in m.hits for x in h.malware + h.tags}))[:80],
                 "What it means": feeds.explain(m),
             })
             rows.append(row)

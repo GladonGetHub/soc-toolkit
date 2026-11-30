@@ -15,8 +15,8 @@ A set of small tools that take repetitive work off a SOC analyst, built as one S
 | 1 | IOC Enrichment | Check IPs, domains, URLs and file hashes against 9 threat-intel sources in one go | ✅ Ready |
 | 2 | Phishing Email Analyser | Check an email's sender, links and attachments for phishing | ✅ Ready |
 | 3 | Log Parser | Find brute-force patterns in Windows and Linux logs | ✅ Ready |
-| 4 | Threat Feed Aggregator | Merge free threat feeds and export them for any SIEM | 🔨 In progress (collect, match and export done) |
-| 5 | Alert Triage Assistant | Enrich a SIEM alert and draft the case note | Planned |
+| 4 | Threat Feed Aggregator | Merge free threat feeds and export them for any SIEM | ✅ Ready |
+| 5 | Alert Triage Assistant | Enrich a SIEM alert and draft the case note | 🔜 Next |
 | 6 | Shift Handover | Open incidents and notes for the next shift | Planned |
 | 7 | Mini SOAR | Score an alert and run the response steps | Planned |
 | 8 | Detection as Code | Test detection rules before they go live | Planned |
@@ -213,7 +213,7 @@ The merged list can be filtered by type, by feed or by text, and everything is s
 
 Exports can be limited to certain indicator types, or to entries on two or more feeds for fewer false positives. Exported values are real, not defanged, because the SIEM must match them exactly.
 
-> In progress: a summary of the feeds over time.
+**Summary:** what's in today's feeds at a glance: a chart of threats, how recently entries were first reported, the most-listed malware families (named by ThreatFox, so labels like `github` or `VSCode` aren't mistaken for malware), and the strongest indicators, those listed by the most feeds. A plain-text summary with suggested actions is ready to paste into a ticket or shift handover.
 
 ## Getting started
 
@@ -278,11 +278,12 @@ soc-toolkit/
 │   ├── log_intel.py         threat intel and the case note for login logs
 │   ├── feeds.py             downloads, merges and matches against free threat feeds
 │   ├── feed_export.py       exports the merged feeds for SIEMs, firewalls and STIX 2.1
+│   ├── feed_report.py       summarises the feeds and writes the handover report
 │   ├── lookup.py            shared lookups: caching, limits and pacing
 │   ├── display.py           shows email text safely (nothing clickable)
 │   └── config.py            loads API keys, picks private or public mode
 ├── samples/                 fictional emails and logs to try modules 2 and 3 with
-├── tests/                   107 unit tests (no API keys needed)
+├── tests/                   112 unit tests (no API keys needed)
 ├── docs/                    how it works, and screenshots
 ├── .streamlit/config.toml   5 MB upload limit
 ├── .env.example             template for your API keys

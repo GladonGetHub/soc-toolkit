@@ -99,7 +99,7 @@ The free VirusTotal key allows 4 lookups a minute, so batches bigger than 4 wait
 
 ## 6. `tests/`: proving it works
 
-`pytest` runs 107 checks (25 for Module 1, 38 for Module 2, 27 for Module 3, 17 for Module 4): refanging, type detection, internal ranges, de-duplication, verdict thresholds, how we read each source's response, and which sources switch on in private and public mode (including that visitor keys are ignored on a private machine). The source tests use fake responses in the same format as the real APIs, so they run without keys or internet.
+`pytest` runs 112 checks (25 for Module 1, 38 for Module 2, 27 for Module 3, 22 for Module 4): refanging, type detection, internal ranges, de-duplication, verdict thresholds, how we read each source's response, and which sources switch on in private and public mode (including that visitor keys are ignored on a private machine). The source tests use fake responses in the same format as the real APIs, so they run without keys or internet.
 
 ## Questions an interviewer might ask
 
@@ -709,3 +709,36 @@ A watchlist is a simple table you join in KQL. Sentinel's threat intelligence st
 
 **What's the risk of blocking a whole feed at the firewall?**
 False positives: shared and cloud addresses get reused. Prefer entries seen by more than one feed, refresh the list regularly so stale entries drop off, and alert before you block where you can.
+
+---
+
+# How Module 4 works (part 4: the summary)
+
+## The big picture
+
+After collecting, checking and exporting, an analyst wants the headline: **what's in today's feeds?** `soc_toolkit/feed_report.py` works out four things and writes them up.
+
+| Question | How it's answered |
+|---|---|
+| What kinds of threat? | Indicators counted per threat (Botnet C2, SSH attacker, Phishing…). One indicator can count under two threats |
+| Which malware is busiest? | Malware family names counted, most first |
+| What can we trust most? | Indicators listed by the most feeds |
+| How fresh is it? | When each indicator was first reported: last 24 hours, 1 to 7 days, older, or no date |
+
+## Cleaning up malware names
+
+URLhaus **tags** are free-form labels. Some are family names (`Mirai`), but many describe the file (`elf`, `32-bit`), where it was hosted (`github`) or what it pretended to be (`VSCode`). The first live run put "github" and "VSCode" at the top of the malware chart, which was wrong.
+
+So the toolkit now keeps two separate fields: **malware**, the family names ThreatFox gives for each entry, and **tags**, the URLhaus labels. ThreatFox's names are treated as the list of real families, and a URLhaus tag only counts as a family when it matches one of them. "Mirai" counts; "github" and "VSCode" don't. Names are matched without regard to capitals, so `Mirai` and `mirai` are one family. The tags still show in the tables, just not as malware.
+
+## The handover report
+
+A plain-text summary for a ticket or shift handover: each feed's status, the totals, the threats, the top malware families, the strongest indicators (defanged) and suggested actions. Suggested actions follow the alert-wide, block-narrow approach: **block** the indicators several feeds agree on, **alert** on the full list for an analyst to check, and **refresh daily**.
+
+## Questions an interviewer might ask
+
+**How would you decide which indicators to block automatically?**
+Only those with strong agreement (several independent feeds) and recent activity. Everything else goes to alerting, where an analyst can judge it.
+
+**Why does freshness matter?**
+Attackers abandon infrastructure quickly. An IP that hosted malware a month ago may now belong to someone innocent, so old, single-source entries are the most likely false positives.

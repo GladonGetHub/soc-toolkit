@@ -51,8 +51,9 @@ class Indicator:
     type: str                       # ip, domain, url, md5, sha1, sha256
     feeds: list = field(default_factory=list)
     threats: list = field(default_factory=list)     # e.g. "Botnet C2", "Phishing"
-    malware: list = field(default_factory=list)     # malware families, where known
+    malware: list = field(default_factory=list)     # malware family names (from ThreatFox)
     first_seen: datetime | None = None
+    tags: list = field(default_factory=list)        # free-form labels (URLhaus): file type, host, lure...
 
 
 @dataclass
@@ -119,8 +120,10 @@ def parse_urlhaus(data: dict) -> list[Indicator]:
         if not url:
             continue
         threat = URLHAUS_THREATS.get(item.get("threat"), "Malware distribution")
+        # URLhaus tags mix family names with other labels ("elf", "github", "VSCode"),
+        # so they're kept as tags, not as malware families
         tags = [t for t in (item.get("tags") or []) if t]
-        out.append(Indicator(url, "url", ["urlhaus"], [threat], tags[:3], _when(item.get("date_added"))))
+        out.append(Indicator(url, "url", ["urlhaus"], [threat], [], _when(item.get("date_added")), tags[:5]))
     return out
 
 
@@ -209,7 +212,8 @@ def merge(results: list[FeedResult]) -> list[Indicator]:
             if key not in merged:
                 merged[key] = Indicator(ind.value, ind.type, [], [], [], ind.first_seen)
             m = merged[key]
-            for name, items in ((m.feeds, ind.feeds), (m.threats, ind.threats), (m.malware, ind.malware)):
+            for name, items in ((m.feeds, ind.feeds), (m.threats, ind.threats), (m.malware, ind.malware),
+                                (m.tags, ind.tags)):
                 name.extend(x for x in items if x not in name)
             if ind.first_seen and (m.first_seen is None or ind.first_seen < m.first_seen):
                 m.first_seen = ind.first_seen

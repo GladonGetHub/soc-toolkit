@@ -13,7 +13,7 @@ SEEN = datetime(2026, 11, 30, 6, 29)
 ITEMS = [
     Indicator("103.153.68.126", "ip", ["blocklist_de_ssh", "threatfox"], ["SSH attacker", "Botnet C2"], ["Mirai"], SEEN),
     Indicator("bad-c2.example", "domain", ["threatfox"], ["Botnet C2"]),
-    Indicator("http://198.51.100.7:8080/bins/mozi.m", "url", ["urlhaus"], ["Malware download"], ["Mozi"], SEEN),
+    Indicator("http://198.51.100.7:8080/bins/mozi.m", "url", ["urlhaus"], ["Malware download"], [], SEEN, ["Mozi"]),
     Indicator("a" * 64, "sha256", ["threatfox"], ["Malware file"], ["AgentTesla"]),
     Indicator("2001:db8::66", "ip", ["blocklist_de_ssh"], ["SSH attacker"]),
 ]
