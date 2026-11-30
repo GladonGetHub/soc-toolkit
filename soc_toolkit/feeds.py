@@ -14,7 +14,9 @@ listed it.
 import ipaddress
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
+from urllib.parse import urlsplit
 
+from .ioc import detect_type, is_private_ip
 from .sources import _get, _post
 
 USER_AGENT = {"User-Agent": "SOC-Toolkit (portfolio project)"}
@@ -224,3 +226,108 @@ def summary(indicators: list[Indicator]) -> dict:
     return {"total": len(indicators), "by_type": by_type, "by_feed": by_feed,
             "multi_feed": sum(len(i.feeds) > 1 for i in indicators)}
 
+
+
+# ------------------------------------------------------- part 2: matching
+# Checking your own data against the merged list. Think of the merged list as
+# a wanted-poster wall: part 2 walks your own visitors past it and points out
+# anyone whose face is up there, and which stations put them up.
+
+@dataclass
+class Match:
+    value: str
+    type: str
+    result: str                     # "Listed", "Same host", "Not listed", "Internal"
+    hits: list = field(default_factory=list)       # the Indicators that matched
+    note: str = ""                  # what the indicator did in your own data, if known
+
+
+class FeedIndex:
+    """The merged list arranged for fast look-ups: by exact value, and by website host for URLs."""
+
+    def __init__(self, indicators: list[Indicator]):
+        self.exact: dict[str, Indicator] = {}
+        self.by_host: dict[str, list[Indicator]] = {}
+        for ind in indicators:
+            self.exact[ind.value if ind.type == "url" else ind.value.lower()] = ind
+            if ind.type == "url":
+                host = _host(ind.value)
+                if host:
+                    self.by_host.setdefault(host, []).append(ind)
+
+    def lookup(self, value: str, kind: str) -> tuple[str, list[Indicator]]:
+        """Return (result, matching entries) for one of your indicators."""
+        if kind == "ip" and is_private_ip(value):
+            return "Internal", []
+        key = value if kind == "url" else value.lower()
+        hits = [self.exact[key]] if key in self.exact else []
+        if kind in ("ip", "domain"):
+            # A listed URL on this address or website, e.g. http://1.2.3.4/bins/mirai
+            hits += self.by_host.get(value.lower(), [])
+            return ("Listed", hits) if hits else ("Not listed", [])
+        if kind == "url":
+            if hits:
+                return "Listed", hits
+            host = _host(value)
+            related = [i for i in self.by_host.get(host, []) if i.value != value]
+            if host in self.exact:
+                related.insert(0, self.exact[host])
+            return ("Same host", related) if related else ("Not listed", [])
+        return ("Listed", hits) if hits else ("Not listed", [])
+
+
+def _host(url: str) -> str:
+    try:
+        return (urlsplit(url).hostname or "").lower()
+    except ValueError:
+        return ""
+
+
+def match_indicators(items: list[tuple[str, str]], index: FeedIndex) -> list[Match]:
+    """Check a pasted list of (value, type) pairs against the feeds."""
+    out = []
+    for value, kind in items:
+        if kind == "unknown":
+            continue
+        result, hits = index.lookup(value, kind)
+        out.append(Match(value, kind, result, hits))
+    return sorted(out, key=lambda m: RESULT_ORDER[m.result])
+
+
+def match_log(report, index: FeedIndex) -> list[Match]:
+    """
+    Check every address in a login log (Module 3) against the feeds, and
+    say what each one did in YOUR log next to what the feeds saw elsewhere.
+    """
+    from .logs import ip_summary
+    out = []
+    for row in ip_summary(report):
+        ip = row["ip"]
+        if detect_type(ip) != "ip":
+            continue
+        result, hits = index.lookup(ip, "ip")
+        did = (f"{row['fails']} failed and {row['successes']} successful login"
+               f"{'s' if row['fails'] + row['successes'] != 1 else ''} on {len(row['users'])} account"
+               f"{'s' if len(row['users']) != 1 else ''}")
+        out.append(Match(ip, "ip", result, hits, did))
+    return sorted(out, key=lambda m: (RESULT_ORDER[m.result], -int(m.note.split()[0]) if m.note else 0))
+
+
+RESULT_ORDER = {"Listed": 0, "Same host": 1, "Not listed": 2, "Internal": 3}
+
+
+def explain(m: Match) -> str:
+    """One plain-English line per match, for the table and the summary."""
+    if m.result == "Internal":
+        return "Internal address: public feeds don't list these."
+    if m.result == "Not listed":
+        return "Not on any feed. That doesn't prove it's safe; new attackers aren't listed yet."
+    feeds = sorted({f for h in m.hits for f in h.feeds})
+    threats = sorted({t for h in m.hits for t in h.threats})
+    names = ", ".join(FEEDS[f].name for f in feeds)
+    what = " and ".join(threats) if len(threats) <= 2 else ", ".join(threats[:-1]) + " and " + threats[-1]
+    if m.result == "Same host":
+        return f"The URL itself isn't listed, but its website is: {names} list{'s' if len(feeds) == 1 else ''} it for {what}."
+    via_url = [h for h in m.hits if h.type == "url"] and m.type in ("ip", "domain")
+    extra = " (a malware URL is hosted there)" if via_url and not [h for h in m.hits if h.type == m.type] else ""
+    return f"Listed by {names} for {what}{extra}."

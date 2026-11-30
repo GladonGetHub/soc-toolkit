@@ -15,7 +15,7 @@ A set of small tools that take repetitive work off a SOC analyst, built as one S
 | 1 | IOC Enrichment | Check IPs, domains, URLs and file hashes against 9 threat-intel sources in one go | ✅ Ready |
 | 2 | Phishing Email Analyser | Check an email's sender, links and attachments for phishing | ✅ Ready |
 | 3 | Log Parser | Find brute-force patterns in Windows and Linux logs | ✅ Ready |
-| 4 | Threat Feed Aggregator | Merge free threat feeds and export them for any SIEM | 🔨 In progress (collect and merge done) |
+| 4 | Threat Feed Aggregator | Merge free threat feeds and export them for any SIEM | 🔨 In progress (collect, merge and match done) |
 | 5 | Alert Triage Assistant | Enrich a SIEM alert and draft the case note | Planned |
 | 6 | Shift Handover | Open incidents and notes for the next shift | Planned |
 | 7 | Mini SOAR | Score an alert and run the response steps | Planned |
@@ -197,7 +197,9 @@ Download free threat feeds from several publishers in one click and merge them i
 
 The merged list can be filtered by type, by feed or by text, and everything is shown defanged. Downloads are cached for 15 minutes so the publishers' servers aren't hammered, and a feed that fails doesn't stop the others.
 
-> In progress: matching your own logs and indicator lists against the feeds, and exports for Splunk, Microsoft Sentinel, QRadar, Elastic, Wazuh, firewalls and STIX 2.1.
+**Check your own data:** paste a list of indicators (defanged is fine), upload a login log, or reuse the log already analysed on the Log Parser page, and see which entries are already on a feed. Each match says which feeds list it and why. For a log, it also shows what the address did on your server, for example *"58 failed and 1 successful logins: listed by Blocklist.de SSH and ThreatFox"*. An IP or domain hosting a listed malware URL counts as a match, a URL on a listed website is flagged as "same website", and internal addresses are never matched against public feeds.
+
+> In progress: exports for Splunk, Microsoft Sentinel, QRadar, Elastic, Wazuh, firewalls and STIX 2.1.
 
 ## Getting started
 
@@ -260,12 +262,12 @@ soc-toolkit/
 │   ├── case_note.py         writes the ticket-ready case note
 │   ├── logs.py              reads login logs and detects password attacks
 │   ├── log_intel.py         threat intel and the case note for login logs
-│   ├── feeds.py             downloads, reads and merges free threat feeds
+│   ├── feeds.py             downloads, merges and matches against free threat feeds
 │   ├── lookup.py            shared lookups: caching, limits and pacing
 │   ├── display.py           shows email text safely (nothing clickable)
 │   └── config.py            loads API keys, picks private or public mode
 ├── samples/                 fictional emails and logs to try modules 2 and 3 with
-├── tests/                   96 unit tests (no API keys needed)
+├── tests/                   100 unit tests (no API keys needed)
 ├── docs/                    how it works, and screenshots
 ├── .streamlit/config.toml   5 MB upload limit
 ├── .env.example             template for your API keys

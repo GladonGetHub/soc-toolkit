@@ -99,7 +99,7 @@ The free VirusTotal key allows 4 lookups a minute, so batches bigger than 4 wait
 
 ## 6. `tests/`: proving it works
 
-`pytest` runs 96 checks (25 for Module 1, 38 for Module 2, 27 for Module 3, 6 for Module 4): refanging, type detection, internal ranges, de-duplication, verdict thresholds, how we read each source's response, and which sources switch on in private and public mode (including that visitor keys are ignored on a private machine). The source tests use fake responses in the same format as the real APIs, so they run without keys or internet.
+`pytest` runs 100 checks (25 for Module 1, 38 for Module 2, 27 for Module 3, 10 for Module 4): refanging, type detection, internal ranges, de-duplication, verdict thresholds, how we read each source's response, and which sources switch on in private and public mode (including that visitor keys are ignored on a private machine). The source tests use fake responses in the same format as the real APIs, so they run without keys or internet.
 
 ## Questions an interviewer might ask
 
@@ -622,3 +622,46 @@ Each feed sees different attacks from a different vantage point. Combining them 
 
 **What are the risks of blocking everything on a feed?**
 False positives: shared hosting and cloud addresses get reused, so a blocked IP might later belong to something legitimate. Feeds also age quickly, so entries should expire, and important blocks should be checked before they're applied.
+
+---
+
+# How Module 4 works (part 2: checking your own data)
+
+## The big picture
+
+Part 1 built a wall of wanted posters: one merged list from five feeds. Part 2 walks **your own visitors** past that wall and points out anyone whose face is on it, and which stations put the poster up.
+
+You can check three things:
+1. **A pasted list** of IPs, domains, URLs or hashes. Defanged values like `185[.]220[.]101[.]55` are fine, because they're refanged first.
+2. **A login log you upload:** Linux auth.log or Windows Security events, read by the same code as Module 3.
+3. **The log you already analysed** on the Log Parser page, so you don't need to upload it twice.
+
+## How matching works
+
+The merged list is arranged into a **look-up table** (`FeedIndex`), like the index at the back of a book, so each check is instant, even against thousands of entries.
+
+| You check | It matches if... | Result |
+|---|---|---|
+| An IP or domain | It's on a feed, **or** a listed malware URL is hosted on it (`http://1.2.3.4/bins/mirai`) | 🔴 On a feed |
+| A URL | That exact URL is on a feed | 🔴 On a feed |
+| A URL | The URL isn't, but its **website** is | 🟠 Same website |
+| A file hash | That exact hash is on a feed | 🔴 On a feed |
+| An internal IP | Never matched: public feeds don't list private addresses | 🔵 Internal |
+
+Capital letters don't matter for domains and hashes, but they do for URLs, because the path part of a URL can be case-sensitive.
+
+## Your log plus the feeds: the strongest evidence
+
+For a log, each address shows **what it did on your server** next to **what the feeds saw elsewhere**:
+
+> **185.220.101.55:** 58 failed and 1 successful logins on 1 account. Listed by Blocklist.de SSH and ThreatFox for Botnet C2 and SSH attacker.
+
+Your log alone says something attacked you. The feeds alone say an address is bad somewhere. **Together** they say a known attacker attacked **you**. That's what turns "suspicious" into "block it now".
+
+## Questions an interviewer might ask
+
+**An address in your logs is on a blocklist. Is that enough to block it?**
+Usually, for an address attacking you from the internet, yes, especially if more than one feed lists it. Check it isn't a shared service you rely on (a cloud provider or mail service) before blocking widely.
+
+**An attacker in your logs is on no feed. What does that tell you?**
+Either it's new (attackers rotate addresses constantly), or the attack is aimed at you rather than at everyone. "Not listed" never means safe; your own log is the evidence.
